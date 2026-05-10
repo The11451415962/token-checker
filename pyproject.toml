@@ -1,0 +1,19 @@
+[project]
+name = "ai-balance-checker"
+version = "1.0.0"
+description = "AI Token & 余额聚合查询器 - 一键查询6大AI平台账户余额"
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.31.0",
+    "rich>=13.7.0",
+    "python-dotenv>=1.0.0",
+    "tenacity>=8.2.0",
+    "PyQt5>=5.15.9",
+]
+
+[project.optional-dependencies]
+volcengine = ["volcengine>=1.0.0"]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"

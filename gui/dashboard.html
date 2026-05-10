@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Token 仪表盘</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          display: ['Rajdhani', 'sans-serif'],
+          mono: ['Share Tech Mono', 'monospace'],
+          body: ['Noto Sans SC', 'system-ui', 'sans-serif'],
+        }
+      }
+    }
+  }
+</script>
+<style>
+  :root {
+    --bg-deep: #06060b;
+    --bg-card: rgba(255,255,255,0.02);
+    --border-subtle: rgba(255,255,255,0.06);
+    --text-primary: rgba(255,255,255,0.92);
+    --text-secondary: rgba(255,255,255,0.55);
+    --text-muted: rgba(255,255,255,0.30);
+    --ds: 0,102,255;
+    --ms: 124,58,237;
+    --oa: 16,163,127;
+    --dsc: 255,107,0;
+    --vc: 0,180,42;
+    --gm: 66,133,244;
+    --sidebar-w: 260px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: 'Noto Sans SC', system-ui, sans-serif;
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    display: flex;
+  }
+
+  /* ── Animated background orbs ── */
+  .bg-orb {
+    position: fixed; border-radius: 50%; filter: blur(100px);
+    pointer-events: none; z-index: 0; opacity: 0.12;
+    animation: orbFloat 24s ease-in-out infinite;
+  }
+  .bg-orb:nth-child(1) { width: 500px; height: 500px; background: rgb(var(--ds)); top: -10%; left: -5%; animation-delay: 0s; }
+  .bg-orb:nth-child(2) { width: 400px; height: 400px; background: rgb(var(--ms)); top: 50%; right: -8%; animation-delay: -8s; }
+  .bg-orb:nth-child(3) { width: 350px; height: 350px; background: rgb(var(--oa)); bottom: -10%; left: 30%; animation-delay: -16s; }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0,0) scale(1); }
+    25% { transform: translate(60px,-40px) scale(1.12); }
+    50% { transform: translate(-30px,50px) scale(0.92); }
+    75% { transform: translate(-50px,-30px) scale(1.08); }
+  }
+
+  /* ── Grain overlay ── */
+  .grain {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    height: 100vh; position: relative; z-index: 10;
+    background: rgba(10,10,18,0.85);
+    backdrop-filter: blur(30px);
+    border-right: 1px solid var(--border-subtle);
+    display: flex; flex-direction: column;
+    padding: 28px 0;
+  }
+  .sidebar-logo {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1.4rem; font-weight: 700; letter-spacing: 0.08em;
+    padding: 0 24px 28px;
+    color: var(--text-primary);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .sidebar-logo .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgb(var(--ds));
+    box-shadow: 0 0 12px rgba(var(--ds),0.7);
+    animation: logoPulse 2s ease-in-out infinite;
+  }
+  @keyframes logoPulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(var(--ds),0.5); }
+    50% { box-shadow: 0 0 20px rgba(var(--ds),0.9); }
+  }
+  .nav-section { flex: 1; position: relative; }
+  .nav-indicator {
+    position: absolute; left: 0; width: 3px;
+    border-radius: 0 3px 3px 0;
+    transition: top 0.35s cubic-bezier(0.4,0,0.2,1), height 0.35s cubic-bezier(0.4,0,0.2,1), background 0.35s;
+    z-index: 1;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 14px;
+    padding: 13px 24px; cursor: pointer; position: relative; z-index: 2;
+    font-family: 'Rajdhani', sans-serif; font-size: 1.05rem; font-weight: 500; letter-spacing: 0.03em;
+    color: var(--text-secondary); transition: color 0.3s, padding-left 0.3s;
+    border: none; background: none; width: 100%; text-align: left;
+  }
+  .nav-item:hover { color: var(--text-primary); padding-left: 30px; }
+  .nav-item.active { color: #fff; }
+  .nav-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    transition: box-shadow 0.3s, transform 0.3s;
+  }
+  .nav-item.active .nav-dot { transform: scale(1.3); }
+  .nav-item .status-dot {
+    width: 7px; height: 7px; border-radius: 50%; margin-left: auto;
+    transition: opacity 0.3s;
+  }
+  .sidebar-footer {
+    padding: 16px 20px; display: flex; flex-direction: column; gap: 8px;
+    border-top: 1px solid var(--border-subtle); margin-top: auto;
+  }
+  .sidebar-btn {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 16px; border-radius: 10px; cursor: pointer;
+    font-family: 'Rajdhani', sans-serif; font-size: 0.95rem; font-weight: 500;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255,255,255,0.03);
+    color: var(--text-secondary);
+    transition: all 0.25s;
+  }
+  .sidebar-btn:hover { background: rgba(255,255,255,0.07); color: #fff; border-color: rgba(255,255,255,0.12); }
+  .sidebar-btn.primary {
+    background: rgba(var(--ds),0.15); border-color: rgba(var(--ds),0.3); color: rgb(var(--ds));
+  }
+  .sidebar-btn.primary:hover { background: rgba(var(--ds),0.25); box-shadow: 0 0 20px rgba(var(--ds),0.15); }
+
+  /* ── Main Content ── */
+  .main-content {
+    flex: 1; height: 100vh; overflow-y: auto; overflow-x: hidden;
+    position: relative; z-index: 5; padding: 32px 40px;
+    scroll-behavior: smooth;
+  }
+  .main-content::-webkit-scrollbar { width: 5px; }
+  .main-content::-webkit-scrollbar-track { background: transparent; }
+  .main-content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 10px; }
+
+  /* ── Pages ── */
+  .page {
+    display: none; animation: pageIn 0.45s cubic-bezier(0.22,0.61,0.36,1);
+  }
+  .page.active { display: block; }
+  @keyframes pageIn {
+    from { opacity: 0; transform: translateY(18px); filter: blur(2px); }
+    to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+  @keyframes pageOut {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-12px); }
+  }
+
+  /* ── Glass card ── */
+  .glass-card {
+    background: rgba(255,255,255,0.025);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 20px;
+    transition: transform 0.35s cubic-bezier(0.22,0.61,0.36,1), box-shadow 0.35s cubic-bezier(0.22,0.61,0.36,1), border-color 0.35s;
+  }
+  .glass-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(255,255,255,0.13);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+  }
+  .glass-card.glow-ds:hover { box-shadow: 0 12px 40px rgba(var(--ds),0.12); }
+  .glass-card.glow-ms:hover { box-shadow: 0 12px 40px rgba(var(--ms),0.12); }
+  .glass-card.glow-oa:hover { box-shadow: 0 12px 40px rgba(var(--oa),0.12); }
+  .glass-card.glow-dsc:hover { box-shadow: 0 12px 40px rgba(var(--dsc),0.12); }
+  .glass-card.glow-vc:hover { box-shadow: 0 12px 40px rgba(var(--vc),0.12); }
+  .glass-card.glow-gm:hover { box-shadow: 0 12px 40px rgba(var(--gm),0.12); }
+
+  /* ── Numeric values MUST use monospace ── */
+  .stat-value { font-family: 'Share Tech Mono', 'Courier New', monospace !important; font-variant-numeric: tabular-nums; }
+  .ring-balance { font-family: 'Share Tech Mono', 'Courier New', monospace !important; }
+
+  /* ── Ring chart container ── */
+  .ring-container { position: relative; display: flex; align-items: center; justify-content: center; }
+  .ring-center-text {
+    position: absolute; text-align: center; pointer-events: none;
+  }
+  .ring-balance { font-family: 'Share Tech Mono', monospace; }
+  .ring-label { font-size: 0.8rem; color: var(--text-muted); letter-spacing: 0.05em; }
+
+  /* ── Warning breath ── */
+  .breath-warning {
+    animation: breathWarn 2s ease-in-out infinite;
+  }
+  @keyframes breathWarn {
+    0%, 100% { box-shadow: 0 0 15px rgba(255,50,50,0.15), 0 0 30px rgba(255,50,50,0.05); }
+    50% { box-shadow: 0 0 30px rgba(255,50,50,0.35), 0 0 60px rgba(255,50,50,0.12); }
+  }
+
+  /* ── Recharge FAB ── */
+  .fab {
+    position: fixed; bottom: 36px; right: 36px; z-index: 50;
+    width: 58px; height: 58px; border-radius: 50%;
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.6rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    transition: transform 0.3s, box-shadow 0.3s;
+    animation: fabPulse 2.5s ease-in-out infinite;
+  }
+  .fab:hover { transform: scale(1.12); }
+  @keyframes fabPulse {
+    0%, 100% { box-shadow: 0 8px 32px rgba(0,0,0,0.5), 0 0 0 0 rgba(var(--fab-color,var(--ds)),0.5); }
+    50% { box-shadow: 0 8px 32px rgba(0,0,0,0.5), 0 0 0 16px rgba(var(--fab-color,var(--ds)),0); }
+  }
+  .fab-label {
+    position: absolute; right: 68px; white-space: nowrap;
+    background: rgba(20,20,30,0.95); color: #fff;
+    padding: 6px 14px; border-radius: 20px;
+    font-family: 'Rajdhani', sans-serif; font-size: 0.85rem; font-weight: 600;
+    opacity: 0; transform: translateX(10px); pointer-events: none;
+    transition: all 0.3s;
+  }
+  .fab:hover .fab-label { opacity: 1; transform: translateX(0); }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.7); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: auto; }
+  .modal {
+    background: rgba(18,18,28,0.95);
+    backdrop-filter: blur(30px);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 24px; padding: 36px;
+    max-width: 440px; width: 90%;
+    transform: translateY(20px) scale(0.96);
+    transition: transform 0.35s cubic-bezier(0.22,0.61,0.36,1);
+    box-shadow: 0 24px 80px rgba(0,0,0,0.6);
+  }
+  .modal-overlay.open .modal { transform: translateY(0) scale(1); }
+  .modal input, .modal select {
+    width: 100%; padding: 12px 16px; border-radius: 12px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    color: #fff; font-family: 'Share Tech Mono', monospace; font-size: 1.1rem;
+    outline: none; transition: border-color 0.3s;
+  }
+  .modal input:focus, .modal select:focus { border-color: rgba(255,255,255,0.3); }
+  .modal label { display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 6px; font-family: 'Rajdhani', sans-serif; font-weight: 600; letter-spacing: 0.03em; }
+  .modal .btn-row { display: flex; gap: 12px; margin-top: 8px; }
+  .modal .btn {
+    flex: 1; padding: 13px; border-radius: 14px; border: none; cursor: pointer;
+    font-family: 'Rajdhani', sans-serif; font-size: 1rem; font-weight: 600;
+    transition: all 0.25s;
+  }
+  .modal .btn-cancel { background: rgba(255,255,255,0.06); color: var(--text-secondary); }
+  .modal .btn-cancel:hover { background: rgba(255,255,255,0.12); }
+  .modal .btn-confirm { color: #fff; }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; top: 24px; right: 24px; z-index: 200;
+    padding: 14px 24px; border-radius: 14px;
+    font-family: 'Rajdhani', sans-serif; font-weight: 600; font-size: 0.95rem;
+    transform: translateX(120%); opacity: 0;
+    transition: all 0.4s cubic-bezier(0.22,0.61,0.36,1);
+    backdrop-filter: blur(20px);
+  }
+  .toast.show { transform: translateX(0); opacity: 1; }
+  .toast.success { background: rgba(16,163,127,0.2); border: 1px solid rgba(16,163,127,0.3); color: #10A37F; }
+  .toast.error { background: rgba(255,50,50,0.2); border: 1px solid rgba(255,50,50,0.3); color: #ff5555; }
+
+  /* ── Payment method selector ── */
+  .pay-option {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; border-radius: 12px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.08);
+    transition: all 0.25s;
+  }
+  .pay-option:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.04); }
+  .pay-option.selected { border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.08); }
+
+  /* ── Status badges ── */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 12px; border-radius: 20px;
+    font-family: 'Rajdhani', sans-serif; font-size: 0.8rem; font-weight: 600;
+  }
+  .badge-success { background: rgba(16,163,127,0.15); color: #10A37F; }
+  .badge-warning { background: rgba(255,193,7,0.15); color: #FFC107; }
+  .badge-error { background: rgba(255,50,50,0.15); color: #ff5555; }
+  .badge-muted { background: rgba(255,255,255,0.06); color: var(--text-muted); }
+  .badge-unconfigured { background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.25); border: 1px solid rgba(255,255,255,0.06); }
+
+  /* ── Responsive ── */
+  @media (max-width: 1024px) {
+    .sidebar { width: 200px; min-width: 200px; }
+    :root { --sidebar-w: 200px; }
+    .main-content { padding: 24px; }
+    .overview-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  }
+  @media (max-width: 768px) {
+    .sidebar { width: 64px; min-width: 64px; }
+    :root { --sidebar-w: 64px; }
+    .nav-item span, .sidebar-logo span, .sidebar-btn span, .fab-label { display: none; }
+    .sidebar-logo { justify-content: center; padding: 0 0 24px; }
+    .nav-item { justify-content: center; padding: 13px 0; }
+    .sidebar-btn { justify-content: center; }
+    .sidebar-footer { padding: 12px 8px; }
+    .main-content { padding: 20px; }
+    .overview-grid { grid-template-columns: 1fr !important; }
+    .platform-layout { flex-direction: column !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Background -->
+<div class="bg-orb"></div><div class="bg-orb"></div><div class="bg-orb"></div>
+<div class="grain"></div>
+
+<!-- Sidebar -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="dot"></div>
+    <span>TokenDash</span>
+  </div>
+  <div class="nav-section" id="navSection">
+    <div class="nav-indicator" id="navIndicator"></div>
+    <button class="nav-item active" data-page="overview" onclick="navigate('overview')">
+      <div class="nav-dot" style="background:#fff;box-shadow:0 0 8px rgba(255,255,255,0.5)"></div>
+      <span>全部总览</span>
+    </button>
+    <button class="nav-item" data-page="deepseek" onclick="navigate('deepseek')">
+      <div class="nav-dot" style="background:rgb(var(--ds));box-shadow:0 0 8px rgba(var(--ds),0.5)"></div>
+      <span>DeepSeek</span>
+      <div class="status-dot" id="status-ds"></div>
+    </button>
+    <button class="nav-item" data-page="moonshot" onclick="navigate('moonshot')">
+      <div class="nav-dot" style="background:rgb(var(--ms));box-shadow:0 0 8px rgba(var(--ms),0.5)"></div>
+      <span>Moonshot</span>
+      <div class="status-dot" id="status-ms"></div>
+    </button>
+    <button class="nav-item" data-page="openai" onclick="navigate('openai')">
+      <div class="nav-dot" style="background:rgb(var(--oa));box-shadow:0 0 8px rgba(var(--oa),0.5)"></div>
+      <span>OpenAI</span>
+      <div class="status-dot" id="status-oa"></div>
+    </button>
+    <button class="nav-item" data-page="dashscope" onclick="navigate('dashscope')">
+      <div class="nav-dot" style="background:rgb(var(--dsc));box-shadow:0 0 8px rgba(var(--dsc),0.5)"></div>
+      <span>DashScope</span>
+      <div class="status-dot" id="status-dsc"></div>
+    </button>
+    <button class="nav-item" data-page="volcengine" onclick="navigate('volcengine')">
+      <div class="nav-dot" style="background:rgb(var(--vc));box-shadow:0 0 8px rgba(var(--vc),0.5)"></div>
+      <span>Volcengine</span>
+      <div class="status-dot" id="status-vc"></div>
+    </button>
+    <button class="nav-item" data-page="gemini" onclick="navigate('gemini')">
+      <div class="nav-dot" style="background:rgb(var(--gm));box-shadow:0 0 8px rgba(var(--gm),0.5)"></div>
+      <span>Gemini</span>
+      <div class="status-dot" id="status-gm"></div>
+    </button>
+  </div>
+  <div style="padding:0 20px 8px;display:flex;align-items:center;gap:6px" id="connStatus">
+    <div style="width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,0.2)" id="connDot"></div>
+    <span style="font-size:0.7rem;color:var(--text-muted);font-family:'Rajdhani',sans-serif" id="connLabel">离线模式</span>
+  </div>
+  <div class="sidebar-footer">
+    <button class="sidebar-btn" onclick="openKeysModal()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="5"/><path d="M21 3l-8.5 8.5"/><path d="M12 12l-2 2"/><circle cx="14" cy="14" r="5"/></svg>
+      <span>管理密钥</span>
+    </button>
+    <button class="sidebar-btn primary" onclick="queryAll()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+      <span>全部查询</span>
+    </button>
+  </div>
+</aside>
+
+<!-- Main Content -->
+<main class="main-content" id="mainContent">
+
+  <!-- ═══════ OVERVIEW PAGE ═══════ -->
+  <section class="page active" id="page-overview">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:32px">
+      <div>
+        <h1 style="font-family:'Rajdhani',sans-serif;font-size:2rem;font-weight:700;letter-spacing:0.03em">AI Token 仪表盘</h1>
+        <p style="color:var(--text-secondary);font-size:0.9rem;margin-top:4px">跨平台余额聚合 & 实时消耗追踪</p>
+      </div>
+      <div id="overviewLastUpdate" style="color:var(--text-muted);font-size:0.8rem;font-family:'Share Tech Mono',monospace"></div>
+    </div>
+
+    <!-- Summary Stats Row -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:36px" id="summaryRow">
+      <div class="glass-card" style="padding:20px">
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px">平台总数</div>
+        <div class="stat-value" style="font-size:2rem;color:#fff" id="sumPlatforms">6</div>
+      </div>
+      <div class="glass-card" style="padding:20px">
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px">总余额</div>
+        <div class="stat-value" style="font-size:2rem;color:#10A37F" id="sumTotal">$0.00</div>
+      </div>
+      <div class="glass-card" style="padding:20px">
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px">本月消耗</div>
+        <div class="stat-value" style="font-size:2rem;color:#FF6B00" id="sumUsed">$0.00</div>
+      </div>
+      <div class="glass-card" style="padding:20px">
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px">查询状态</div>
+        <div class="stat-value" style="font-size:2rem;color:#fff" id="sumStatus">就绪</div>
+      </div>
+    </div>
+
+    <!-- Platform Cards Grid -->
+    <div class="overview-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px" id="overviewGrid"></div>
+  </section>
+
+  <!-- ═══════ PLATFORM PAGES ═══════ -->
+  <section class="page" id="page-deepseek"></section>
+  <section class="page" id="page-moonshot"></section>
+  <section class="page" id="page-openai"></section>
+  <section class="page" id="page-dashscope"></section>
+  <section class="page" id="page-volcengine"></section>
+  <section class="page" id="page-gemini"></section>
+
+</main>
+
+<!-- Recharge FAB -->
+<button class="fab" id="fabRecharge" onclick="openRechargeModal()" title="充值">
+  <span style="line-height:1">+</span>
+  <span class="fab-label">充值</span>
+</button>
+
+<!-- ═══════ RECHARGE MODAL ═══════ -->
+<div class="modal-overlay" id="rechargeOverlay">
+  <div class="modal">
+    <h2 style="font-family:'Rajdhani',sans-serif;font-size:1.4rem;font-weight:700;margin-bottom:4px" id="rechargeTitle">账户充值</h2>
+    <p style="color:var(--text-secondary);font-size:0.85rem;margin-bottom:24px" id="rechargeSubtitle">DeepSeek 平台</p>
+    <label>充值金额</label>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:20px">
+      <span style="font-size:1.3rem;color:var(--text-secondary)">$</span>
+      <input type="number" id="rechargeAmount" placeholder="输入金额" step="0.01" min="0.01" value="10.00" style="flex:1">
+    </div>
+    <label style="margin-top:16px">支付方式</label>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:24px" id="payMethods">
+      <div class="pay-option selected" data-method="alipay" onclick="selectPayMethod(this)">
+        <span>💳</span><span>支付宝</span>
+      </div>
+      <div class="pay-option" data-method="wechat" onclick="selectPayMethod(this)">
+        <span>💚</span><span>微信支付</span>
+      </div>
+      <div class="pay-option" data-method="card" onclick="selectPayMethod(this)">
+        <span>🏦</span><span>银行卡</span>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-cancel" onclick="closeRechargeModal()">取消</button>
+      <button class="btn btn-confirm" id="btnRechargeConfirm" onclick="processRecharge()">确认充值</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ KEYS MODAL ═══════ -->
+<div class="modal-overlay" id="keysOverlay">
+  <div class="modal" style="max-width:500px">
+    <h2 style="font-family:'Rajdhani',sans-serif;font-size:1.4rem;font-weight:700;margin-bottom:20px">管理 API 密钥</h2>
+    <div id="keysList"></div>
+    <div class="btn-row" style="margin-top:8px">
+      <button class="btn btn-cancel" onclick="closeKeysModal()">关闭</button>
+      <button class="btn btn-confirm" style="background:rgb(var(--ds))" onclick="saveKeys()">保存密钥</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════
+//  DATA STORE
+// ═══════════════════════════════════════
+// Currency: CNY platforms use ¥, USD platforms use $
+// DeepSeek API returns 分 (cents), must ÷100 to get 元
+const PLATFORM_DEFS = [
+  { id:'deepseek',  name:'DeepSeek',   color:'#0066FF', rgb:'0,102,255',  unit:'CNY', currency:'¥', isCents:true },
+  { id:'moonshot',  name:'Moonshot',   color:'#7C3AED', rgb:'124,58,237', unit:'CNY', currency:'¥', isCents:false },
+  { id:'openai',    name:'OpenAI',     color:'#10A37F', rgb:'16,163,127', unit:'USD', currency:'$', isCents:false },
+  { id:'dashscope', name:'DashScope',  color:'#FF6B00', rgb:'255,107,0',  unit:'CNY', currency:'¥', isCents:false },
+  { id:'volcengine',name:'Volcengine', color:'#00B42A', rgb:'0,180,42',   unit:'CNY', currency:'¥', isCents:false },
+  { id:'gemini',    name:'Gemini',     color:'#4285F4', rgb:'66,133,244', unit:'USD', currency:'$', isCents:false },
+];
+
+function createEmptyPlatform(def) {
+  return {
+    ...def,
+    total: 0, used: 0, available: 0,
+    modelCount: 0, status: 'unconfigured', errorMsg: null,
+    dailyUsage: [0,0,0,0,0,0,0],
+  };
+}
+
+let store = {
+  platforms: PLATFORM_DEFS.map(d => createEmptyPlatform(d)),
+  currentPage: 'overview',
+  currentPlatform: null,
+  keys: { deepseek:'', moonshot:'', openai:'', dashscope:'', volcengine_ak:'', volcengine_sk:'', gemini:'' },
+  ringCharts: {},
+  barCharts: {},
+};
+
+// ═══════════════════════════════════════
+//  RING CHART CLASS
+// ═══════════════════════════════════════
+class RingChart {
+  constructor(canvas, opts={}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.color = opts.color || '#0066FF';
+    this.size = opts.size || 'large';
+    this.total = opts.total || 100;
+    this.used = opts.used || 0;
+    this.animProgress = 0;
+    this._resize();
+    this.draw(0);
+    window.addEventListener('resize', () => { this._resize(); this.draw(this.animProgress); });
+  }
+
+  _resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    this.canvas.width = rect.width * dpr;
+    this.canvas.height = rect.height * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.w = rect.width;
+    this.h = rect.height;
+    this.cx = this.w / 2;
+    this.cy = this.h / 2;
+    const isLarge = this.size === 'large';
+    this.outerR = isLarge ? 125 : 55;
+    this.innerR = isLarge ? 104 : 42;
+    this.outerW = isLarge ? 7 : 4;
+    this.innerW = isLarge ? 16 : 9;
+    this.textSize = isLarge ? 36 : 16;
+    this.subSize = isLarge ? 13 : 10;
+  }
+
+  setData(total, used) { this.total = total; this.used = used; this.animate(); }
+  updateColor(color) { this.color = color; this.draw(this.animProgress); }
+
+  animate(duration=1400) {
+    const start = performance.now();
+    const from = 0;
+    const step = (now) => {
+      const elapsed = now - start;
+      const raw = Math.min(elapsed / duration, 1);
+      this.animProgress = 1 - Math.pow(1 - raw, 3); // easeOutCubic
+      this.draw(this.animProgress);
+      if (raw < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  draw(progress) {
+    const { ctx, w, h, cx, cy, outerR, innerR, outerW, innerW, total, used, color } = this;
+    ctx.clearRect(0, 0, w, h);
+    const ratio = total > 0 ? Math.min(used / total, 1) : 0;
+    const isLarge = this.size === 'large';
+    const empty = total <= 0;
+
+    // Background track (always visible)
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, outerW / 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = outerW;
+    ctx.stroke();
+
+    if (empty) {
+      // Inner track - subtle dashed for empty state
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = this.innerW;
+      ctx.setLineDash([6, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // Outer ring (total) — subtle full circle
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.strokeStyle = color.replace(')', ',0.2)').replace('rgb', 'rgba');
+      ctx.lineWidth = outerW;
+      ctx.stroke();
+
+      // Inner ring (used) — animated arc with glow
+      const startAngle = -Math.PI / 2;
+      const endAngle = startAngle + (Math.PI * 2 * ratio * progress);
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, startAngle, endAngle);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = this.innerW;
+      ctx.lineCap = 'round';
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 18;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Center text
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 ${this.textSize}px "Share Tech Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (empty) {
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.font = `${isLarge ? 16 : 11}px "Noto Sans SC", sans-serif`;
+      ctx.fillText('未配置', cx, cy);
+    } else {
+      const available = Math.max(0, total - used);
+      ctx.fillText(`${available.toFixed(2)}`, cx, cy - 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.font = `${this.subSize}px "Noto Sans SC", sans-serif`;
+      const pct = ((total - used) / total * 100);
+      ctx.fillText(`剩余 ${pct.toFixed(1)}%`, cx, cy + (isLarge ? 22 : 14));
+    }
+  }
+}
+
+// ═══════════════════════════════════════
+//  INITIALIZATION
+// ═══════════════════════════════════════
+function init() {
+  loadKeysFromStorage();
+  buildOverviewCards();
+  buildPlatformPages();
+  loadKeysFromServer();
+  updateSidebarStatusDots();
+  updateSidebarIndicator();
+  updateOverviewStats();
+  updateLastUpdateTime();
+}
+
+// Load keys from localStorage (survives page refresh)
+function loadKeysFromStorage() {
+  try {
+    const saved = localStorage.getItem('ai_balance_keys');
+    if (saved) store.keys = { ...store.keys, ...JSON.parse(saved) };
+  } catch(e) {}
+}
+
+// Persist keys to localStorage
+function saveKeysToStorage() {
+  try {
+    localStorage.setItem('ai_balance_keys', JSON.stringify(store.keys));
+  } catch(e) {}
+}
+
+// Fetch masked keys from server on init
+async function loadKeysFromServer() {
+  try {
+    const resp = await fetch(`${API_BASE}/keys`);
+    if (resp.ok) {
+      const data = await resp.json();
+      // Merge server state: server has keys that were saved via POST
+      const hasServerKeys = Object.values(data.keys || {}).some(v => v !== null);
+      if (hasServerKeys) {
+        store._serverHasKeys = true;
+        buildKeysList();
+      }
+    }
+  } catch(e) { /* server not available */ }
+}
+
+function buildOverviewCards() {
+  const grid = document.getElementById('overviewGrid');
+  grid.style.gap = '24px';
+  store.platforms.forEach(p => { p.available = Math.max(0, p.total - p.used); });
+  grid.innerHTML = store.platforms.map(p => {
+    const glowClass = `glow-${p.id.substring(0,2)}`;
+    const configured = p.status !== 'unconfigured';
+    const success = p.status === 'success';
+    const limited = p.status === 'limited';
+    const avail = success ? p.available.toFixed(2) : '--';
+    const pct = (success && p.total > 0) ? ((p.total - p.used) / p.total * 100).toFixed(1) : '--';
+
+    const statusBadge = success ? '<span class="badge badge-success">正常</span>'
+      : limited ? '<span class="badge badge-warning">受限</span>'
+      : p.status === 'no_key' ? '<span class="badge badge-muted">无Key</span>'
+      : p.status === 'auth_failed' ? '<span class="badge badge-error">鉴权失败</span>'
+      : '<span class="badge badge-unconfigured">未配置</span>';
+
+    const infoLine = success
+      ? `${pct}% 剩余 · ${p.modelCount} 模型`
+      : limited ? '需官网查看余额' : '请先配置 API Key';
+
+    return `
+      <div class="glass-card ${glowClass}" style="padding:28px;cursor:pointer" onclick="navigate('${p.id}')">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <div style="width:12px;height:12px;border-radius:50%;background:${p.color};box-shadow:0 0 10px ${p.color}44;flex-shrink:0"></div>
+            <span style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.15rem;letter-spacing:0.03em;line-height:1">${p.name}</span>
+          </div>
+          ${statusBadge}
+        </div>
+        <div style="display:flex;align-items:center;gap:18px">
+          <canvas id="mini-ring-${p.id}" style="width:72px;height:72px;flex-shrink:0"></canvas>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:4px">可用余额</div>
+            <div class="stat-value" style="font-size:1.2rem;color:${success?'#fff':'rgba(255,255,255,0.3)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${success ? p.currency + avail : '--'}</div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;line-height:1.3">${infoLine}</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+
+  // Init mini ring charts
+  setTimeout(() => {
+    store.platforms.forEach(p => {
+      const canvas = document.getElementById(`mini-ring-${p.id}`);
+      if (canvas) {
+        const rc = new RingChart(canvas, { color:p.color, total:p.total, used:p.used, size:'small' });
+        store.ringCharts[`mini-${p.id}`] = rc;
+        rc.animate(1200);
+      }
+    });
+  }, 100);
+}
+
+function buildPlatformPages() {
+  store.platforms.forEach(p => {
+    p.available = Math.max(0, p.total - p.used);
+    const page = document.getElementById(`page-${p.id}`);
+    const success = p.status === 'success';
+    const limited = p.status === 'limited';
+    const configured = p.status !== 'unconfigured';
+    const avail = p.available;
+    const pct = (success && p.total > 0) ? (avail / p.total * 100).toFixed(1) : '--';
+    const isLow = success && p.total > 0 && (avail / p.total) < 0.2;
+    const warnClass = isLow ? 'breath-warning' : '';
+
+    const statusLabel = success ? '正常'
+      : limited ? '受限'
+      : p.status === 'no_key' ? '未配置密钥'
+      : p.status === 'auth_failed' ? '鉴权失败'
+      : '未配置';
+    const statusBadgeClass = success ? 'badge-success'
+      : limited ? 'badge-warning'
+      : p.status === 'no_key' ? 'badge-muted'
+      : p.status === 'auth_failed' ? 'badge-error'
+      : 'badge-unconfigured';
+
+    const sym = p.currency;
+    const fmtVal = (v) => success ? `${sym}${v.toFixed(2)}` : '--';
+    const avgDaily = (success && p.dailyUsage.length)
+      ? p.dailyUsage.reduce((a,b)=>a+b,0) / 7 : 0;
+    const estDays = (success && p.used > 0) ? Math.floor(avail / (p.used / 30)) : '--';
+
+    page.innerHTML = `
+      <div style="display:flex;align-items:center;gap:16px;margin-bottom:8px">
+        <div style="width:14px;height:14px;border-radius:50%;background:${p.color};box-shadow:0 0 12px ${p.color}55;flex-shrink:0"></div>
+        <h1 style="font-family:'Rajdhani',sans-serif;font-size:2rem;font-weight:700;letter-spacing:0.04em;line-height:1">${p.name}</h1>
+        <span class="badge ${statusBadgeClass}">${statusLabel}</span>
+      </div>
+      <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:28px">${success ? p.unit+' 账户 · '+p.modelCount+' 个可用模型' : '请在「管理密钥」中配置 API Key'}</p>
+
+      <div class="platform-layout" style="display:flex;gap:32px;align-items:flex-start">
+        <!-- Ring Chart -->
+        <div class="glass-card ${warnClass}" style="flex:0 0 400px;padding:36px;display:flex;flex-direction:column;align-items:center">
+          <div class="ring-container" style="width:300px;height:300px">
+            <canvas id="ring-${p.id}" style="width:100%;height:100%"></canvas>
+          </div>
+          <div style="display:flex;gap:40px;margin-top:20px">
+            <div style="text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">总额度</div>
+              <div class="stat-value" style="font-size:1.25rem;color:${success?p.color:'rgba(255,255,255,0.3)'}">${fmtVal(p.total)}</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">已使用</div>
+              <div class="stat-value" style="font-size:1.25rem;color:${success?'#ff6b6b':'rgba(255,255,255,0.3)'}">${fmtVal(p.used)}</div>
+            </div>
+            <div style="text-align:center">
+              <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px">可用余额</div>
+              <div class="stat-value" style="font-size:1.25rem;color:${success?'#10A37F':'rgba(255,255,255,0.3)'}">${fmtVal(avail)}</div>
+            </div>
+          </div>
+          ${isLow ? '<div style="margin-top:16px;color:#ff5555;font-size:0.82rem;font-weight:600">⚠ 余额不足，建议尽快充值</div>' : ''}
+        </div>
+
+        <!-- Info cards -->
+        <div style="flex:1;display:flex;flex-direction:column;gap:18px">
+          <div class="glass-card" style="padding:22px">
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px">使用率</div>
+            <div style="display:flex;align-items:center;gap:12px">
+              <div style="flex:1;height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden">
+                <div style="height:100%;background:${p.color};border-radius:3px;transition:width 1.5s cubic-bezier(0.22,0.61,0.36,1);width:${(success&&p.total>0)?(p.used/p.total*100):0}%"></div>
+              </div>
+              <span class="stat-value" style="font-size:0.9rem;white-space:nowrap">${pct === '--' ? '--' : pct + '%'}</span>
+            </div>
+          </div>
+          <div class="glass-card" style="padding:22px">
+            <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:10px">账户信息</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+              <div><span style="color:var(--text-muted);font-size:0.8rem">货币单位</span><br><span class="stat-value" style="font-family:'Share Tech Mono',monospace">${p.unit} (${sym})</span></div>
+              <div><span style="color:var(--text-muted);font-size:0.8rem">可用模型</span><br><span class="stat-value" style="font-family:'Share Tech Mono',monospace">${success?p.modelCount:'--'}</span></div>
+              <div><span style="color:var(--text-muted);font-size:0.8rem">日均消耗</span><br><span class="stat-value" style="font-family:'Share Tech Mono',monospace">${success?sym+avgDaily.toFixed(2):'--'}</span></div>
+              <div><span style="color:var(--text-muted);font-size:0.8rem">预估剩余</span><br><span class="stat-value" style="font-family:'Share Tech Mono',monospace">${estDays === '--' ? '--' : estDays + ' 天'}</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7-Day Bar Chart -->
+      <div class="glass-card" style="margin-top:32px;padding:28px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+          <h3 style="font-family:'Rajdhani',sans-serif;font-size:1.15rem;font-weight:600;letter-spacing:0.03em">近7日消耗趋势</h3>
+          <span style="font-size:0.75rem;color:var(--text-muted)">${p.unit}</span>
+        </div>
+        <div style="height:220px"><canvas id="bar-${p.id}"></canvas></div>
+      </div>`;
+  });
+
+  setTimeout(() => {
+    store.platforms.forEach(p => {
+      const canvas = document.getElementById(`ring-${p.id}`);
+      if (canvas) {
+        const rc = new RingChart(canvas, { color:p.color, total:p.total, used:p.used, size:'large' });
+        store.ringCharts[p.id] = rc;
+        rc.animate(1600);
+      }
+      initBarChart(p);
+    });
+  }, 150);
+}
+
+function initBarChart(p) {
+  const canvas = document.getElementById(`bar-${p.id}`);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+
+  if (store.barCharts[p.id]) store.barCharts[p.id].destroy();
+
+  const days = ['6天前','5天前','4天前','3天前','2天前','昨天','今天'];
+  const data = p.dailyUsage;
+  const gradient = ctx.createLinearGradient(0, 0, 0, 220);
+  gradient.addColorStop(0, p.color);
+  gradient.addColorStop(1, p.color.replace(')', ',0.1)').replace('rgb', 'rgba'));
+
+  store.barCharts[p.id] = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: days,
+      datasets: [{
+        data: data,
+        backgroundColor: data.map((_,i) => {
+          const a = 0.35 + (i / 7) * 0.55;
+          return p.color.replace(')', `,${a.toFixed(2)})`).replace('rgb', 'rgba');
+        }),
+        borderColor: p.color,
+        borderWidth: 1,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(16,16,24,0.95)',
+          titleColor: '#fff',
+          bodyColor: '#ccc',
+          borderColor: 'rgba(255,255,255,0.12)',
+          borderWidth: 1,
+          cornerRadius: 10,
+          padding: 12,
+          titleFont: { family: 'Rajdhani', weight: '600' },
+          bodyFont: { family: 'Share Tech Mono' },
+          callbacks: {
+            label: (ctx) => ` 消耗: ${p.currency}${ctx.raw.toFixed(2)} ${p.unit}`,
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 11 } },
+          border: { display: false }
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          ticks: {
+            color: 'rgba(255,255,255,0.4)',
+            font: { family: 'Share Tech Mono', size: 11 },
+            callback: (v) => '$'+v
+          },
+          border: { display: false }
+        }
+      }
+    }
+  });
+}
+
+// ═══════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════
+function navigate(platformId) {
+  store.currentPage = platformId;
+  const plat = store.platforms.find(p => p.id === platformId);
+  store.currentPlatform = plat || null;
+
+  // Update pages
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const targetPage = document.getElementById(`page-${platformId}`);
+  if (targetPage) {
+    targetPage.classList.add('active');
+    targetPage.style.animation = 'none';
+    targetPage.offsetHeight;
+    targetPage.style.animation = 'pageIn 0.45s cubic-bezier(0.22,0.61,0.36,1)';
+  }
+
+  // Update sidebar
+  document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+  const navItem = document.querySelector(`.nav-item[data-page="${platformId}"]`);
+  if (navItem) navItem.classList.add('active');
+  updateSidebarIndicator();
+
+  // Update FAB
+  const fab = document.getElementById('fabRecharge');
+  if (plat) {
+    fab.style.display = 'flex';
+    fab.style.background = plat.color;
+    fab.style.setProperty('--fab-color', plat.rgb);
+    document.getElementById('rechargeTitle').textContent = `${plat.name} 充值`;
+    document.getElementById('rechargeSubtitle').textContent = `${plat.name} 平台账户`;
+  } else {
+    fab.style.display = 'none';
+  }
+
+  // Re-animate ring chart
+  setTimeout(() => {
+    if (plat && store.ringCharts[plat.id]) {
+      store.ringCharts[plat.id].animate(1200);
+    }
+    // Re-render mini charts on overview
+    if (platformId === 'overview') {
+      store.platforms.forEach(p => {
+        const mini = store.ringCharts[`mini-${p.id}`];
+        if (mini) { mini.setData(p.total, p.used); mini.animate(1000); }
+      });
+      updateOverviewStats();
+    }
+  }, 100);
+}
+
+function updateSidebarIndicator() {
+  const indicator = document.getElementById('navIndicator');
+  const activeItem = document.querySelector('.nav-item.active');
+  if (!activeItem) return;
+  const navSection = document.getElementById('navSection');
+  const sectionRect = navSection.getBoundingClientRect();
+  const itemRect = activeItem.getBoundingClientRect();
+  indicator.style.top = (itemRect.top - sectionRect.top) + 'px';
+  indicator.style.height = itemRect.height + 'px';
+  const plat = store.platforms.find(p => p.id === store.currentPage);
+  indicator.style.background = plat ? plat.color : '#fff';
+}
+
+function updateSidebarStatusDots() {
+  store.platforms.forEach(p => {
+    const dot = document.getElementById(`status-${p.id.substring(0,2)}`);
+    if (!dot) return;
+    if (p.status === 'success') {
+      dot.style.background = '#10A37F';
+      dot.style.boxShadow = '0 0 6px rgba(16,163,127,0.5)';
+      dot.style.opacity = '1';
+    } else if (p.status === 'limited') {
+      dot.style.background = '#FFC107';
+      dot.style.boxShadow = '0 0 6px rgba(255,193,7,0.5)';
+      dot.style.opacity = '1';
+    } else if (p.status === 'unconfigured') {
+      dot.style.background = 'rgba(255,255,255,0.15)';
+      dot.style.boxShadow = 'none';
+      dot.style.opacity = '0.5';
+    } else {
+      dot.style.background = 'rgba(255,50,50,0.6)';
+      dot.style.boxShadow = '0 0 6px rgba(255,50,50,0.3)';
+      dot.style.opacity = '1';
+    }
+  });
+}
+
+function updateOverviewStats() {
+  const configured = store.platforms.filter(p => p.status !== 'unconfigured');
+  const successPlats = configured.filter(p => p.status === 'success');
+  const cnyPlats = successPlats.filter(p => p.currency === '¥');
+  const usdPlats = successPlats.filter(p => p.currency === '$');
+
+  const cnyTotal = cnyPlats.reduce((s, p) => s + Math.max(0, p.total - p.used), 0);
+  const usdTotal = usdPlats.reduce((s, p) => s + Math.max(0, p.total - p.used), 0);
+  const cnyUsed = cnyPlats.reduce((s, p) => s + p.used, 0);
+  const usdUsed = usdPlats.reduce((s, p) => s + p.used, 0);
+
+  // Build balance display string
+  const parts = [];
+  if (cnyPlats.length > 0) parts.push(`¥${cnyTotal.toFixed(2)}`);
+  if (usdPlats.length > 0) parts.push(`$${usdTotal.toFixed(2)}`);
+  const balanceStr = parts.length > 0 ? parts.join(' + ') : '--';
+
+  const usedParts = [];
+  if (cnyPlats.length > 0) usedParts.push(`¥${cnyUsed.toFixed(2)}`);
+  if (usdPlats.length > 0) usedParts.push(`$${usdUsed.toFixed(2)}`);
+  const usedStr = usedParts.length > 0 ? usedParts.join(' + ') : '--';
+
+  document.getElementById('sumTotal').textContent = balanceStr;
+  document.getElementById('sumTotal').style.fontSize = balanceStr.length > 15 ? '1.2rem' : '2rem';
+  document.getElementById('sumUsed').textContent = usedStr;
+  document.getElementById('sumUsed').style.fontSize = usedStr.length > 15 ? '1.2rem' : '2rem';
+
+  const configuredCount = configured.length;
+  const successCount = successPlats.length;
+  document.getElementById('sumPlatforms').textContent = `${configuredCount}/6 已配置`;
+  document.getElementById('sumStatus').textContent = `${successCount}/${configuredCount||1} 正常`;
+  document.getElementById('sumStatus').style.color = successCount >= configuredCount ? '#10A37F' : (successCount > 0 ? '#FFC107' : 'rgba(255,255,255,0.3)');
+}
+
+function updateLastUpdateTime() {
+  const now = new Date();
+  document.getElementById('overviewLastUpdate').textContent =
+    `最后更新 ${now.toLocaleTimeString('zh-CN',{hour12:false})}`;
+}
+
+// ═══════════════════════════════════════
+//  API CONFIG
+// ═══════════════════════════════════════
+const API_BASE = window.location.origin + '/api';
+
+// Status code mapping from Python backend
+const STATUS_MAP = {
+  'success': { class:'badge-success', label:'正常', short:'ok' },
+  'limited': { class:'badge-warning', label:'受限', short:'limited' },
+  'no_key': { class:'badge-muted', label:'无Key', short:'nokey' },
+  'auth_failed': { class:'badge-error', label:'鉴权失败', short:'auth_err' },
+  'timeout': { class:'badge-error', label:'超时', short:'timeout' },
+  'network_error': { class:'badge-error', label:'网络错误', short:'net_err' },
+};
+
+function mapStatusToFrontend(statusCode) {
+  const m = STATUS_MAP[statusCode] || STATUS_MAP['network_error'];
+  let frontendStatus;
+  if (statusCode === 'success') frontendStatus = 'success';
+  else if (statusCode === 'limited') frontendStatus = 'limited';
+  else if (statusCode === 'no_key') frontendStatus = 'unconfigured';
+  else frontendStatus = statusCode; // auth_failed, timeout, network_error
+  return { status: frontendStatus, badgeClass: m.class, label: m.label };
+}
+
+// ═══════════════════════════════════════
+//  QUERY ALL
+// ═══════════════════════════════════════
+async function queryAll() {
+  // Check if any keys are saved
+  const hasKeys = Object.values(store.keys).some(v => v && v.trim());
+  if (!hasKeys && !store._serverHasKeys) {
+    showToast('请先在「管理密钥」中配置 API Key', 'error');
+    return;
+  }
+
+  showToast('正在查询所有平台...', '');
+  const btns = document.querySelectorAll('.sidebar-btn.primary');
+  btns.forEach(b => { b.style.opacity = '0.6'; b.style.pointerEvents = 'none'; });
+
+  let apiSuccess = false;
+  let errorDetail = '';
+  try {
+    const resp = await fetch(`${API_BASE}/query/all`);
+    if (resp.ok) {
+      const data = await resp.json();
+      applyApiResults(data.results);
+      apiSuccess = true;
+      if (data.elapsed) {
+        console.log(`查询耗时: ${data.elapsed}s`);
+      }
+    } else {
+      errorDetail = ` (HTTP ${resp.status})`;
+    }
+  } catch (e) {
+    console.log('API未连接:', e.message);
+    errorDetail = ' (网络错误)';
+  }
+
+  if (!apiSuccess) {
+    setConnectionStatus(false);
+    showToast(`无法连接API服务器${errorDetail}`, 'error');
+    btns.forEach(b => { b.style.opacity = '1'; b.style.pointerEvents = 'auto'; });
+    return;
+  }
+
+  // Refresh all charts with real data
+  refreshAllCharts();
+  btns.forEach(b => { b.style.opacity = '1'; b.style.pointerEvents = 'auto'; });
+  const successCount = store.platforms.filter(p => p.status === 'success').length;
+  showToast(`查询完成: ${successCount} 个平台正常`, 'success');
+}
+
+function applyApiResults(results) {
+  results.forEach(r => {
+    const plat = store.platforms.find(p => p.name.toLowerCase() === r.provider.toLowerCase());
+    if (!plat) return;
+    // Keep unconfigured status for platforms with no_key from API
+    if (r.status_code === 'no_key') {
+      plat.status = 'unconfigured';
+      plat.total = 0; plat.used = 0; plat.modelCount = 0; plat.dailyUsage = [0,0,0,0,0,0,0];
+      plat.errorMsg = null;
+      return;
+    }
+    const mapped = mapStatusToFrontend(r.status_code);
+    plat.status = mapped.status;
+    if (r.status_code === 'success') {
+      let total = r.total || 0;
+      let used = r.used || 0;
+      // DeepSeek returns balance in 分 (cents), convert to 元
+      if (plat.isCents) {
+        total = total / 100;
+        used = used / 100;
+      }
+      plat.total = total;
+      plat.used = used;
+      plat.unit = r.unit || plat.unit;
+      plat.modelCount = r.model_count || 0;
+    } else {
+      plat.total = 0; plat.used = 0; plat.modelCount = 0; plat.dailyUsage = [0,0,0,0,0,0,0];
+    }
+    plat.errorMsg = r.error_msg || null;
+  });
+  setConnectionStatus(true);
+}
+
+function setConnectionStatus(connected) {
+  const dot = document.getElementById('connDot');
+  const label = document.getElementById('connLabel');
+  if (connected) {
+    dot.style.background = '#10A37F';
+    dot.style.boxShadow = '0 0 8px rgba(16,163,127,0.6)';
+    label.textContent = 'API 已连接';
+    label.style.color = 'rgba(16,163,127,0.8)';
+  } else {
+    dot.style.background = 'rgba(255,255,255,0.2)';
+    dot.style.boxShadow = 'none';
+    label.textContent = '离线模式';
+    label.style.color = 'var(--text-muted)';
+  }
+}
+
+function refreshAllCharts() {
+  store.platforms.forEach(p => {
+    if (store.ringCharts[p.id]) { store.ringCharts[p.id].setData(p.total, p.used); store.ringCharts[p.id].animate(1200); }
+    if (store.ringCharts[`mini-${p.id}`]) { store.ringCharts[`mini-${p.id}`].setData(p.total, p.used); store.ringCharts[`mini-${p.id}`].animate(1000); }
+    initBarChart(p);
+  });
+  updateSidebarStatusDots();
+  updateOverviewStats();
+  updateLastUpdateTime();
+  buildOverviewCards();
+  if (store.currentPlatform) {
+    buildPlatformPages();
+    navigate(store.currentPlatform.id);
+  }
+}
+
+// ═══════════════════════════════════════
+//  RECHARGE
+// ═══════════════════════════════════════
+function openRechargeModal() {
+  if (!store.currentPlatform) return;
+  document.getElementById('rechargeAmount').value = '10.00';
+  document.getElementById('rechargeOverlay').classList.add('open');
+  document.getElementById('btnRechargeConfirm').style.background = store.currentPlatform.color;
+}
+
+function closeRechargeModal() {
+  document.getElementById('rechargeOverlay').classList.remove('open');
+}
+
+function selectPayMethod(el) {
+  document.querySelectorAll('#payMethods .pay-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function processRecharge() {
+  const amount = parseFloat(document.getElementById('rechargeAmount').value);
+  if (!amount || amount <= 0) { showToast('请输入有效金额', 'error'); return; }
+  if (!store.currentPlatform) return;
+
+  const p = store.platforms.find(p => p.id === store.currentPlatform.id);
+  if (!p) return;
+  p.total += amount;
+  if (p.status === 'no_key') p.status = 'success';
+
+  // Animate ring chart
+  if (store.ringCharts[p.id]) {
+    store.ringCharts[p.id].setData(p.total, p.used);
+    store.ringCharts[p.id].animate(1200);
+  }
+  if (store.ringCharts[`mini-${p.id}`]) {
+    store.ringCharts[`mini-${p.id}`].setData(p.total, p.used);
+    store.ringCharts[`mini-${p.id}`].animate(1000);
+  }
+
+  // Rebuild page
+  buildPlatformPages();
+  buildOverviewCards();
+  updateSidebarStatusDots();
+  updateOverviewStats();
+  closeRechargeModal();
+  showToast(`成功充值 $${amount.toFixed(2)} 到 ${p.name}`, 'success');
+}
+
+// ═══════════════════════════════════════
+//  KEY MANAGEMENT MODAL
+// ═══════════════════════════════════════
+const KEY_FIELDS = [
+  { key:'deepseek', label:'DeepSeek API Key' },
+  { key:'moonshot', label:'Moonshot API Key' },
+  { key:'openai', label:'OpenAI API Key' },
+  { key:'dashscope', label:'DashScope API Key' },
+  { key:'volcengine_ak', label:'Volcengine Access Key' },
+  { key:'volcengine_sk', label:'Volcengine Secret Key' },
+  { key:'gemini', label:'Gemini API Key' },
+];
+
+function buildKeysList() {
+  const container = document.getElementById('keysList');
+  container.innerHTML = KEY_FIELDS.map(f => {
+    const existing = store.keys[f.key];
+    const placeholder = existing ? `已设置 (${'*'.repeat(Math.min(existing.length, 12))})` : '未设置';
+    return `
+      <div style="margin-bottom:14px">
+        <label>${f.label}</label>
+        <input type="password" id="key-${f.key}" placeholder="${placeholder}" style="margin-top:4px">
+      </div>`;
+  }).join('');
+}
+
+function openKeysModal() {
+  buildKeysList();
+  document.getElementById('keysOverlay').classList.add('open');
+}
+
+function closeKeysModal() {
+  document.getElementById('keysOverlay').classList.remove('open');
+}
+
+async function saveKeys() {
+  const payload = {};
+  KEY_FIELDS.forEach(f => {
+    const input = document.getElementById(`key-${f.key}`);
+    if (input && input.value.trim()) {
+      store.keys[f.key] = input.value.trim();
+      payload[f.key] = input.value.trim();
+    }
+  });
+
+  saveKeysToStorage();
+  closeKeysModal();
+
+  // Try to POST to backend
+  let serverSaved = false;
+  try {
+    const resp = await fetch(`${API_BASE}/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      serverSaved = data.saved > 0;
+      store._serverHasKeys = true;
+    }
+  } catch(e) {
+    console.log('密钥仅保存在浏览器本地，服务器未连接');
+  }
+
+  const count = Object.keys(payload).length;
+  showToast(
+    serverSaved ? `已保存 ${count} 个密钥到服务器` : `已保存 ${count} 个密钥 (仅本地)`,
+    'success'
+  );
+}
+
+// Close modals on overlay click
+document.addEventListener('click', (e) => {
+  if (e.target.classList.contains('modal-overlay') && e.target.classList.contains('open')) {
+    e.target.classList.remove('open');
+  }
+});
+
+// ESC to close modals
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.open').forEach(o => o.classList.remove('open'));
+  }
+});
+
+// ═══════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════
+let toastTimer;
+function showToast(msg, type) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.className = 'toast ' + type + ' show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.classList.remove('show'); }, 2500);
+}
+
+// ═══════════════════════════════════════
+//  RESPONSIVE SIDEBAR
+// ═══════════════════════════════════════
+window.addEventListener('resize', () => {
+  updateSidebarIndicator();
+});
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+window.addEventListener('DOMContentLoaded', init);
+window.addEventListener('load', () => {
+  updateSidebarIndicator();
+  updateLastUpdateTime();
+});
+</script>
+</body>
+</html>
